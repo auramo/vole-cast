@@ -31,18 +31,20 @@ struct CarPlayHistoryListTests {
 
         let row = CarPlayHistoryList.sections(history: [episode], current: nil).first?.rows.first
 
-        #expect(row?.subtitle.hasSuffix(CarPlayHistoryList.playedLabel) == true)
-        #expect(row?.subtitle.hasPrefix("Show") == true)
+        #expect(row?.subtitle.hasPrefix(CarPlayHistoryList.playedLabel + " · Show") == true)
     }
 
-    @Test func aPartPlayedEpisodeSaysHowFarInInstead() {
+    /// The bar says how far in, as it does in Latest, and the line says only
+    /// what the episode is.
+    @Test func aPartPlayedEpisodeShowsABarInstead() {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         let episode = makeEpisode(context, guid: "h1")
         episode.playbackPosition = 630
 
         let row = CarPlayHistoryList.sections(history: [episode], current: nil).first?.rows.first
 
-        #expect(row?.subtitle.hasSuffix("%") == true)
+        #expect(row?.progress == 0.25)
+        #expect(row?.subtitle.hasPrefix("Show · ") == true)
         #expect(row?.subtitle.contains(CarPlayHistoryList.playedLabel) == false)
     }
 

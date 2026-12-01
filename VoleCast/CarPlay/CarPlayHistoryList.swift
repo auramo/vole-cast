@@ -24,11 +24,11 @@ enum CarPlayHistoryList {
                 title: episode.title,
                 subtitle: CarPlayLatestList.detail(
                     for: episode,
-                    at: nil,
-                    percent: episode.isPlayed ? playedLabel : CarPlayLatestList.percent(for: episode)
+                    status: episode.isPlayed ? playedLabel : nil
                 ),
                 isPlaying: episode.persistentModelID == current,
-                artworkURL: CarPlayLatestList.artwork(for: episode)
+                artworkURL: CarPlayLatestList.artwork(for: episode),
+                progress: CarPlayLatestList.fraction(for: episode)
             )
         }
         return [CarPlaySection(title: nil, rows: rows)]
