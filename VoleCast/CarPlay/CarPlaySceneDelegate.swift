@@ -164,6 +164,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func item(for row: CarPlayRow) -> CPListItem {
         let item = CPListItem(text: row.title, detailText: row.subtitle)
         item.isPlaying = row.isPlaying
+        item.playbackProgress = row.progress ?? 0
         // Set before the real picture is asked for, so the row is its final
         // size from the first frame. `ArtworkView` keeps a placeholder for the
         // same reason on the phone, and a list reflowing under a glance
@@ -193,8 +194,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         withObservationTracking {
             // Only what a row is drawn from. Not `position`, which ticks every
             // second and would rebuild the list under the driver's hand — the
-            // Continue row's own "left at" detail is read at rebuild time, so
-            // it stays current anyway.
+            // Continue row's bar is read at rebuild time, so it is current
+            // whenever the list is drawn.
             _ = player.current
             _ = player.isPlaying
         } onChange: { [weak self] in

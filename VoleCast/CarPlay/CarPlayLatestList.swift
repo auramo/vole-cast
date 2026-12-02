@@ -20,6 +20,12 @@ struct CarPlayRow: Equatable, Identifiable {
     /// a `URL` because that is how the models hold it, and resolving it is the
     /// scene's job, not this one's.
     let artworkURL: String?
+    /// How far through, 0...1, or nil for a row with nothing to resume — for
+    /// `CPListItem.playbackProgress`, the bar the car draws by the detail line.
+    /// A first try showed no bar on a real head unit, and the fraction went
+    /// into the text as a percentage; the bar has since been seen, and the
+    /// percentage left so the line has room for the show's name.
+    var progress: Double?
 }
 
 /// A titled group of rows. `title` is nil for a list that needs no heading.
@@ -87,9 +93,17 @@ enum CarPlayLatestList {
                     CarPlayRow(
                         id: id,
                         title: current.title,
-                        subtitle: detail(for: current, at: position, percent: nil),
+                        subtitle: detail(for: current, status: nil),
                         isPlaying: true,
-                        artworkURL: artwork(for: current)
+                        artworkURL: artwork(for: current),
+                        // The player's reading rather than the stored one,
+                        // which is saved only every ten seconds and can be
+                        // behind it.
+                        progress: PlaybackProgress.fraction(
+                            stored: position,
+                            duration: current.duration,
+                            isPlayed: current.isPlayed
+                        )
                     )
                 ]
             ),
@@ -111,21 +125,21 @@ enum CarPlayLatestList {
             CarPlayRow(
                 id: episode.persistentModelID,
                 title: episode.title,
-                subtitle: detail(for: episode, at: nil, percent: percent(for: episode)),
+                subtitle: detail(for: episode, status: nil),
                 isPlaying: episode.persistentModelID == current,
-                artworkURL: artwork(for: episode)
+                artworkURL: artwork(for: episode),
+                progress: fraction(for: episode)
             )
         }
     }
 
-    /// How far in, for a row that has no clock to show.
-    static func percent(for episode: Episode) -> String? {
-        guard let fraction = PlaybackProgress.fraction(
+    /// How far in, for the bar the car draws by a row.
+    static func fraction(for episode: Episode) -> Double? {
+        PlaybackProgress.fraction(
             stored: episode.playbackPosition,
             duration: episode.duration,
             isPlayed: episode.isPlayed
-        ) else { return nil }
-        return PlaybackTime.percent(fraction)
+        )
     }
 
     /// One place, so the Continue row cannot drift from the Latest ones, nor
@@ -148,28 +162,18 @@ enum CarPlayLatestList {
     /// car lists a column of episode titles and no sign of which show any of
     /// them came from.
     ///
-    /// The two kinds of row say how far in you are differently, and the
-    /// difference is the promise each makes. The Continue row resumes at an
-    /// exact point, so it names that point as a clock. A Latest row makes no
-    /// such promise and only needs to convey how much is left, which a
-    /// percentage does in less room.
-    static func detail(
-        for episode: Episode,
-        at position: TimeInterval?,
-        percent: String?
-    ) -> String {
-        var parts = [
+    /// How far in you are is not said here: every row, Continue included,
+    /// shows it as the bar the car draws beside this line, which leaves the
+    /// line its room for the show's name. `status` is the word History puts
+    /// here for a finished episode, which has no bar — first, because the
+    /// car's fonts are large and not the app's to choose, and a line too long
+    /// for them loses its end.
+    static func detail(for episode: Episode, status: String?) -> String {
+        let parts = [
+            status,
             episode.podcast?.title,
             EpisodeSubtitle.text(published: episode.publishedAt, duration: episode.duration),
         ]
-        // `nearStart` rather than a second constant saying 3: "0:00" is noise
-        // for the same reason resuming there would just replay the intro.
-        if let position, position >= PlaybackProgress.nearStart {
-            parts.append(PlaybackTime.clock(position))
-        }
-        if let percent {
-            parts.append(percent)
-        }
         // Same separator `EpisodeSubtitle` uses internally, and the same
         // reason for dropping empties: an orphan or an undated episode must
         // not be given a stray one.

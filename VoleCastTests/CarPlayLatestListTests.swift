@@ -142,26 +142,42 @@ struct CarPlayLatestListTests {
         #expect(sections.last?.rows.map(\.title) == ["Something Else"])
     }
 
-    /// Where it was left, so the driver knows what they are returning to.
-    @Test func theContinueRowSaysWhereTheEpisodeWasLeft() {
+    /// Where it was left, shown the way every other row shows it: as a bar,
+    /// with the line left to say what the episode is.
+    @Test func theContinueRowShowsABarAndNoClock() {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         let playing = makeEpisode(context, guid: "c1", title: "Carried Over")
+        // Half of the 2520 s `makeEpisode` gives it.
+        let sections = CarPlayLatestList.sections(current: playing, at: 1260, latest: [])
+        let row = sections.first?.rows.first
 
-        let sections = CarPlayLatestList.sections(current: playing, at: 842, latest: [])
-
-        #expect(sections.first?.rows.first?.subtitle.hasPrefix("Show · ") == true)
-        #expect(sections.first?.rows.first?.subtitle.hasSuffix(" · 14:02") == true)
+        #expect(row?.progress == 0.5)
+        #expect(row?.subtitle.hasPrefix("Show · ") == true)
+        // A clock is the only part with a colon in it, in any language.
+        #expect(row?.subtitle.contains(":") == false)
     }
 
-    /// Barely started is not worth a reading, and "0:00" would be noise.
-    @Test func theContinueRowOmitsAPositionAtTheVeryStart() {
+    /// The player's reading rather than the stored one: positions are saved
+    /// every ten seconds, so the stored one can be behind.
+    @Test func theContinueRowsBarFollowsThePlayer() {
+        let context = ModelContext(VoleCastModelContainer.makeInMemory())
+        let playing = makeEpisode(context, guid: "c1", title: "Carried Over")
+        playing.playbackPosition = 630
+
+        let sections = CarPlayLatestList.sections(current: playing, at: 1260, latest: [])
+
+        #expect(sections.first?.rows.first?.progress == 0.5)
+    }
+
+    /// Barely started is nothing to resume, so no bar — the same rule a
+    /// Latest row follows.
+    @Test func theContinueRowShowsNoBarAtTheVeryStart() {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         let playing = makeEpisode(context, guid: "c1", title: "Carried Over")
 
         let sections = CarPlayLatestList.sections(current: playing, at: 0, latest: [])
 
-        // A clock is the only part with a colon in it, in any language.
-        #expect(sections.first?.rows.first?.subtitle.contains(":") == false)
+        #expect(sections.first?.rows.first?.progress == nil)
     }
 
     /// One episode, one row. The same episode in both sections would be two
@@ -290,12 +306,9 @@ struct CarPlayLatestListTests {
 
     // MARK: - Progress
 
-    /// `CPListItem.playbackProgress` is the framework's own mark for this and
-    /// would have been the right answer, but a probe setting every row to 0.5
-    /// drew no bar at all on a real head unit, so the percentage goes in the
-    /// line we control. Asserted by shape: Finnish writes "25 %" and English
-    /// "25%", and the suite must pass in either.
-    @Test func aRowSaysHowFarInYouWere() {
+    /// For `CPListItem.playbackProgress`, the bar the car draws beside the
+    /// detail line.
+    @Test func aRowCarriesTheFractionForTheBar() {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         let episode = makeEpisode(context, guid: "c1", title: "One")
         // A quarter of the 2520 s `makeEpisode` gives it.
@@ -303,8 +316,16 @@ struct CarPlayLatestListTests {
 
         let rows = CarPlayLatestList.rows(for: [episode], current: nil)
 
-        #expect(rows.first?.subtitle.hasSuffix("%") == true)
-        #expect(rows.first?.subtitle.contains("25") == true)
+        #expect(rows.first?.progress == 0.25)
+    }
+
+    @Test func aRowWithNothingToResumeCarriesNoFraction() {
+        let context = ModelContext(VoleCastModelContainer.makeInMemory())
+        let episode = makeEpisode(context, guid: "c1", title: "One")
+
+        let rows = CarPlayLatestList.rows(for: [episode], current: nil)
+
+        #expect(rows.first?.progress == nil)
     }
 
     @Test(arguments: [
@@ -315,29 +336,28 @@ struct CarPlayLatestListTests {
         // Within `nearEnd` of the end.
         2515.0,
     ])
-    func aRowWithNothingToResumeSaysNothing(_ position: Double) {
+    func aRowWithNothingToResumeShowsNoBar(_ position: Double) {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         let episode = makeEpisode(context, guid: "c1", title: "One")
         episode.playbackPosition = position
 
         let rows = CarPlayLatestList.rows(for: [episode], current: nil)
 
-        #expect(rows.first?.subtitle.contains("%") == false)
+        #expect(rows.first?.progress == nil)
     }
 
-    /// The Continue row resumes at an exact point and names it, so a
-    /// percentage beside that clock would be the same fact twice.
-    @Test func theContinueRowSaysAClockAndNotAPercentage() {
+    /// The bar says how far in, so the line keeps its room for the show's
+    /// name, which the car's large fonts would otherwise cut short. Asserted
+    /// by shape: Finnish writes "25 %" and English "25%".
+    @Test func aPartPlayedRowLeavesTheFractionToTheBar() {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         let episode = makeEpisode(context, guid: "c1", title: "One")
         episode.playbackPosition = 630
 
-        let sections = CarPlayLatestList.sections(current: episode, at: 1260, latest: [])
-        let subtitle = sections.first?.rows.first?.subtitle
+        let rows = CarPlayLatestList.rows(for: [episode], current: nil)
 
-        #expect(subtitle?.contains("%") == false)
-        // A clock is the only part with a colon in it, in any language.
-        #expect(subtitle?.contains(":") == true)
+        #expect(rows.first?.subtitle.contains("%") == false)
+        #expect(rows.first?.subtitle.hasPrefix("Show · ") == true)
     }
 
     // MARK: - Headings
