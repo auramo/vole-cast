@@ -55,3 +55,12 @@ final class Episode {
         self.createdAt = .now
     }
 }
+
+extension Episode {
+    /// The show's `feedIdentity` and the episode's `guid`, joined: unique
+    /// across shows, and the same on every device. What the player and the
+    /// downloads know an episode by, since neither keeps the model itself.
+    var playableID: String {
+        "\(podcast?.feedIdentity ?? "")|\(guid)"
+    }
+}

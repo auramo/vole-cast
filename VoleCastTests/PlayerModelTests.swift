@@ -796,4 +796,77 @@ struct PlayerModelTests {
         #expect(fake.commands.isEmpty)
         #expect(player.current == nil)
     }
+
+    // MARK: - Downloads
+
+    /// Downloaded for a flight, so it has to play with no network at all.
+    @Test func aDownloadedEpisodePlaysFromItsFile() throws {
+        let context = ModelContext(TestContainer.shared)
+        let show = makeShow(context, identity: "dl.example.com", episodes: ["dl1"])
+        let episode = try #require(show.episodes?.first)
+        let file = URL(filePath: "/downloads/dl1.mp3")
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { key in
+            key == episode.playableID ? file : nil
+        }
+
+        player.toggle(episode)
+
+        #expect(fake.loaded?.audioURL == file)
+    }
+
+    @Test func anEpisodeNotDownloadedStreams() throws {
+        let context = ModelContext(TestContainer.shared)
+        let show = makeShow(context, identity: "dm.example.com", episodes: ["dm1"])
+        let episode = try #require(show.episodes?.first)
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { _ in nil }
+
+        player.toggle(episode)
+
+        #expect(fake.loaded?.audioURL.absoluteString == "https://dm.example.com/dm1.mp3")
+    }
+
+    /// Progress belongs to the episode, not to where its audio comes from:
+    /// streamed, then downloaded, then streamed again once the download is
+    /// gone, it carries on each time and finishes as one episode.
+    @Test func progressCarriesAcrossStreamingAndTheDownload() throws {
+        let context = ModelContext(TestContainer.shared)
+        let show = makeShow(context, identity: "dp.example.com", episodes: ["dp1", "dp2"])
+        let episodes = try #require(show.episodes).sorted { $0.guid < $1.guid }
+        let (episode, other) = (episodes[0], episodes[1])
+        let file = URL(filePath: "/downloads/dp1.mp3")
+        var downloaded: URL?
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { key in
+            key == episode.playableID ? downloaded : nil
+        }
+
+        // Streamed for ten minutes.
+        player.toggle(episode)
+        fake.emit(.phase(.playing))
+        fake.emit(.time(600))
+        player.play(other)
+
+        // Downloaded, and played on from the file.
+        downloaded = file
+        player.toggle(episode)
+        #expect(fake.loaded?.audioURL == file)
+        #expect(fake.loaded?.startAt == 600)
+        fake.emit(.phase(.playing))
+        fake.emit(.time(1200))
+        player.play(other)
+
+        // The download removed, and streamed on again.
+        downloaded = nil
+        player.toggle(episode)
+        #expect(fake.loaded?.audioURL.absoluteString == "https://dp.example.com/dp1.mp3")
+        #expect(fake.loaded?.startAt == 1200)
+        fake.emit(.phase(.playing))
+        fake.emit(.time(1800))
+        fake.emit(.reachedEnd)
+
+        #expect(episode.isPlayed)
+        #expect(episode.playbackPosition == 0)
+    }
 }

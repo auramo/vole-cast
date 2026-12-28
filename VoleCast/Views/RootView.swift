@@ -15,6 +15,9 @@ struct RootView: View {
     /// Handed in rather than built here. It outlives this screen — the car is
     /// a second scene driving the same player — so the process owns it.
     let player: PlayerModel
+    /// Housekeeping for whenever the window comes to the front, such as
+    /// clearing out downloads that are a month old.
+    var onBecomeActive: () -> Void = {}
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -60,7 +63,7 @@ struct RootView: View {
         // playing: it can be killed without another pass of the main runloop,
         // taking the last few seconds of position with it.
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { player.flush() }
+            if phase == .active { onBecomeActive() } else { player.flush() }
         }
         // Presented once, from here, so it covers the tab bar and survives a
         // tab change underneath it.

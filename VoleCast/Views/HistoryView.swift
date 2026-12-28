@@ -30,6 +30,7 @@ struct HistoryView: View {
 
                             EpisodePlayButton(episode: episode)
                         }
+                        .downloadSwipe(for: episode)
                     }
                     .listStyle(.plain)
                 }

@@ -53,9 +53,19 @@ final class PlayerModel {
         return min(max(position / duration, 0), 1)
     }
 
-    init(playback: any AudioPlayback, context: ModelContext) {
+    /// A downloaded episode's file, by `Episode.playableID`. Asked each time
+    /// the engine is handed an episode rather than when it is snapshotted, so
+    /// an episode restored at launch and downloaded since still finds it.
+    private let localFile: (String) -> URL?
+
+    init(
+        playback: any AudioPlayback,
+        context: ModelContext,
+        localFile: @escaping (String) -> URL? = { _ in nil }
+    ) {
         self.playback = playback
         self.context = context
+        self.localFile = localFile
         self.playback.onEvent = { [weak self] event in
             self?.handle(event)
         }
@@ -133,7 +143,7 @@ final class PlayerModel {
         stampedStart = false
         reachedEnd = false
         needsLoad = false
-        playback.load(playable)
+        playback.load(fromDisk(playable))
     }
 
     /// Acts on whatever is loaded. The bar has only the snapshot, not an
@@ -144,7 +154,7 @@ final class PlayerModel {
             // Restored but never loaded. Start it where the bar says it is,
             // which a scrub may have moved since launch.
             needsLoad = false
-            playback.load(current.starting(at: position))
+            playback.load(fromDisk(current.starting(at: position)))
             return
         }
         playback.play()
@@ -349,10 +359,17 @@ final class PlayerModel {
 
     // MARK: - Translation
 
+    /// The snapshot keeps the enclosure, so `current` always says where the
+    /// episode really lives; only what the engine is handed points at a file.
+    private func fromDisk(_ playable: PlayableEpisode) -> PlayableEpisode {
+        guard let file = localFile(playable.id) else { return playable }
+        return playable.playing(from: file)
+    }
+
     private func snapshot(of episode: Episode) -> PlayableEpisode? {
         guard let url = URL(string: episode.audioURL), url.host() != nil else { return nil }
         return PlayableEpisode(
-            id: "\(episode.podcast?.feedIdentity ?? "")|\(episode.guid)",
+            id: episode.playableID,
             audioURL: url,
             mimeType: episode.audioMIMEType,
             title: episode.title,

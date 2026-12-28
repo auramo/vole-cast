@@ -19,6 +19,10 @@ final class PlaybackHost {
 
     let container: ModelContainer
     let player: PlayerModel
+    /// Episodes kept on this phone. Owned here beside the player, which plays
+    /// their files, and the car, which goes through the same player.
+    let downloads: DownloadStore
+    let downloader: BackgroundDownloader
     private let arrivals: SyncArrivalWatcher
 
     /// The player the app runs with, built apart from `shared` so a test can
@@ -29,15 +33,27 @@ final class PlaybackHost {
     /// them.
     static func makePlayer(
         for container: ModelContainer,
-        playback: any AudioPlayback = AVPlayerAudioEngine()
+        playback: any AudioPlayback = AVPlayerAudioEngine(),
+        localFile: @escaping (String) -> URL? = { _ in nil }
     ) -> PlayerModel {
-        PlayerModel(playback: playback, context: container.mainContext)
+        PlayerModel(playback: playback, context: container.mainContext, localFile: localFile)
+    }
+
+    /// In Application Support rather than Caches: iOS empties Caches when
+    /// space runs low, and a download that vanished mid-flight would defeat
+    /// the point. The store keeps it out of backups instead.
+    static var downloadsDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
     }
 
     private init() {
         let container = VoleCastModelContainer.makeStore()
         self.container = container
-        self.player = Self.makePlayer(for: container)
+        let downloader = BackgroundDownloader(directory: Self.downloadsDirectory)
+        let downloads = DownloadStore(directory: Self.downloadsDirectory, downloader: downloader)
+        self.downloader = downloader
+        self.downloads = downloads
+        self.player = Self.makePlayer(for: container) { downloads.localURL(for: $0) }
         // Before anything reads the store. Sync can leave two copies of one
         // show behind, and every screen below here would show both.
         DuplicateSubscriptions.merge(in: container.mainContext)
@@ -55,5 +71,12 @@ final class PlaybackHost {
         // rather than when a view appears: whichever scene comes up first —
         // the window or the car — should find the player already loaded.
         player.restoreLastPlayed()
+        removeExpiredDownloads()
+    }
+
+    /// At launch and whenever the app comes to the front, sparing whatever
+    /// the player has loaded.
+    func removeExpiredDownloads() {
+        downloads.removeExpired(sparing: player.current?.id)
     }
 }

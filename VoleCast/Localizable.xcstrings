@@ -131,6 +131,16 @@
         }
       }
     },
+    "Cancel Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peru lataus"
+          }
+        }
+      }
+    },
     "Charts from %@" : {
       "localizations" : {
         "fi" : {
@@ -238,6 +248,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selaa"
+          }
+        }
+      }
+    },
+    "Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lataa"
+          }
+        }
+      }
+    },
+    "Downloaded" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ladattu"
+          }
+        }
+      }
+    },
+    "Downloading" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ladataan"
           }
         }
       }
@@ -808,6 +848,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uskonto ja henkisyys"
+          }
+        }
+      }
+    },
+    "Remove Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poista lataus"
           }
         }
       }

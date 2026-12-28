@@ -14,7 +14,8 @@ import SwiftData
 ///
 /// Playback position and a played flag live on `Episode`; both were added as
 /// defaulted fields, so it was a schema addition rather than a migration.
-/// Downloads are still absent and would go the same way.
+/// Downloads are deliberately not here: everything in the model syncs, and a
+/// downloaded file belongs to one phone. `DownloadStore` keeps them apart.
 @Model
 final class Podcast {
     /// The URL actually fetched: normalised, and resolved through any redirect.
@@ -37,8 +38,9 @@ final class Podcast {
     /// recency without loading every episode.
     var lastEpisodeAt: Date?
 
-    /// Cascade covers the episode rows. Once episodes can be downloaded, the
-    /// audio files will need deleting separately — SwiftData won't do that.
+    /// Cascade covers the episode rows, not their downloaded files — SwiftData
+    /// knows nothing of them. Unsubscribing removes those first, and anything
+    /// missed, such as a show unsubscribed on another device, expires anyway.
     @Relationship(deleteRule: .cascade, inverse: \Episode.podcast)
     var episodes: [Episode]? = []
 

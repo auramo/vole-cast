@@ -30,7 +30,8 @@ enum AppURLSession {
         return URLSession(configuration: configuration)
     }()
 
-    private static var userAgent: String {
+    /// Downloads send it too, from a session of their own.
+    static var userAgent: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return "VoleCast/\(version ?? "1.0") (+https://github.com/auramo/vole-cast)"
     }

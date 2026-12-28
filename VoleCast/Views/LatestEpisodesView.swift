@@ -90,6 +90,7 @@ struct LatestEpisodesView: View {
 
                 EpisodePlayButton(episode: episode)
             }
+            .downloadSwipe(for: episode)
         }
     }
 

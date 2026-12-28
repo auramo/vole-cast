@@ -8,8 +8,15 @@ struct VoleCastApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(player: host.player)
+            RootView(player: host.player, onBecomeActive: host.removeExpiredDownloads)
+                .environment(host.downloads)
         }
         .modelContainer(host.container)
+        // iOS relaunches the app, in the background, to say how downloads
+        // went. The session itself was already rebuilt by the host, under the
+        // same identifier; this only keeps the app awake until it has spoken.
+        .backgroundTask(.urlSession(BackgroundDownloader.identifier)) {
+            await host.downloader.deliverPendingEvents()
+        }
     }
 }
