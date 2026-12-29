@@ -83,4 +83,34 @@ struct DownloadRulesTests {
 
         #expect(DownloadRules.expired(in: manifest, now: now, sparing: "playing") == ["old"])
     }
+
+    /// iOS refuses plain http outright, and most hosts serve https as well.
+    @Test func plainHTTPIsFetchedOverHTTPS() {
+        let insecure = URL(string: "http://h.example.com/1.mp3?x=1")!
+
+        #expect(DownloadRules.fetchURL(for: insecure).absoluteString == "https://h.example.com/1.mp3?x=1")
+    }
+
+    @Test func httpsIsLeftAlone() {
+        #expect(DownloadRules.fetchURL(for: audio) == audio)
+    }
+
+    @Test(arguments: ["audio/mpeg", "audio/mp4", "video/mp4", "application/octet-stream", "binary/octet-stream"])
+    func audioAndUntypedBodiesAreKept(mimeType: String) {
+        #expect(DownloadRules.isAudio(mimeType: mimeType, byteCount: 24_000_000))
+    }
+
+    /// Hosts answer a dead enclosure with their homepage, and a 200.
+    @Test(arguments: ["text/html", "text/plain", "application/json", "application/xml"])
+    func aPageIsNotAnEpisode(mimeType: String) {
+        #expect(!DownloadRules.isAudio(mimeType: mimeType, byteCount: 24_000))
+    }
+
+    @Test func anEmptyBodyIsNotAnEpisode() {
+        #expect(!DownloadRules.isAudio(mimeType: "audio/mpeg", byteCount: 0))
+    }
+
+    @Test func noTypeAtAllIsGivenTheBenefitOfTheDoubt() {
+        #expect(DownloadRules.isAudio(mimeType: nil, byteCount: 24_000_000))
+    }
 }

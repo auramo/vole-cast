@@ -20,17 +20,36 @@ final class DownloadStore {
 
     static let manifestName = "manifest.json"
 
+    /// A download that did not make it, by the episode's title, so the
+    /// listener hears about it before boarding rather than on the plane.
+    struct Failure: Equatable {
+        let key: String
+        let title: String?
+    }
+
     /// What the manifest holds for one episode. No `downloadedAt` means the
     /// download was asked for and has not been seen to land.
     private struct Entry: Codable {
         var file: String
         var downloadedAt: Date?
+        /// For telling the listener which one failed. Optional, so manifests
+        /// from before it still decode.
+        var title: String?
     }
 
     private let directory: URL
     private let downloader: any Downloader
     private let now: () -> Date
     private var entries: [String: Entry] = [:]
+    /// Asked for since launch, which the session's late answer about what it
+    /// carried over from before cannot speak for.
+    private var startedSinceLaunch: Set<String> = []
+
+    private(set) var failure: Failure?
+
+    /// Called with an episode's key when its file lands, so the player can
+    /// move an episode it is already playing onto it.
+    var onLanded: ((String) -> Void)?
 
     init(directory: URL, downloader: any Downloader, now: @escaping () -> Date = Date.init) {
         self.directory = directory
@@ -49,18 +68,31 @@ final class DownloadStore {
         }
     }
 
-    /// The file to play instead of the enclosure, once it has landed.
+    /// The file to play instead of the enclosure, once it has landed. Checked
+    /// on disk, because a file gone missing would fail even with a network,
+    /// where the enclosure would still have played.
     func localURL(for key: String) -> URL? {
         guard let entry = entries[key], entry.downloadedAt != nil else { return nil }
-        return directory.appending(path: entry.file)
+        let file = directory.appending(path: entry.file)
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+        return file
     }
 
-    func start(key: String, audioURL: URL, mimeType: String?) {
+    func start(key: String, audioURL: URL, mimeType: String?, title: String? = nil) {
         guard entries[key] == nil else { return }
         let file = DownloadRules.fileName(for: key, audioURL: audioURL, mimeType: mimeType)
-        entries[key] = Entry(file: file)
+        entries[key] = Entry(file: file, title: title)
+        startedSinceLaunch.insert(key)
         writeManifest()
-        downloader.start(key: key, from: audioURL, to: directory.appending(path: file))
+        downloader.start(
+            key: key,
+            from: DownloadRules.fetchURL(for: audioURL),
+            to: directory.appending(path: file)
+        )
+    }
+
+    func dismissFailure() {
+        failure = nil
     }
 
     func cancel(key: String) {
@@ -103,8 +135,10 @@ final class DownloadStore {
             guard entries[key] != nil else { return }
             entries[key]?.downloadedAt = now()
             writeManifest()
+            onLanded?(key)
         case let .failed(key):
             guard state(for: key) == .downloading else { return }
+            failure = Failure(key: key, title: entries[key]?.title)
             forget(key)
         }
     }
@@ -143,7 +177,10 @@ final class DownloadStore {
         guard !pendingAtLaunch.isEmpty else { return }
         downloader.inFlight { [weak self] running in
             guard let self else { return }
-            let lost = pendingAtLaunch.subtracting(running).filter { state(for: $0) == .downloading }
+            let lost = pendingAtLaunch
+                .subtracting(running)
+                .subtracting(startedSinceLaunch)
+                .filter { state(for: $0) == .downloading }
             guard !lost.isEmpty else { return }
             for key in lost { entries[key] = nil }
             writeManifest()

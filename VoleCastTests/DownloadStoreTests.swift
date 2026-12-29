@@ -146,9 +146,10 @@ struct DownloadStoreTests {
         #expect(relaunched.state(for: "h|1") == .none)
     }
 
-    /// The session answers late. A download asked for in the meantime is new,
-    /// not one the session lost while the app was gone.
+    /// The session answers late. Only what was pending at launch can have
+    /// been lost; a download asked for in the meantime is simply new.
     @Test func aDownloadStartedWhileTheSessionIsAskedIsKept() {
+        makeStore(FakeDownloader()).start(key: "h|0", audioURL: audio, mimeType: nil)
         let session = FakeDownloader()
         session.answersLater = true
         let store = makeStore(session)
@@ -157,6 +158,22 @@ struct DownloadStoreTests {
         session.answerInFlight()
 
         #expect(store.state(for: "h|1") == .downloading)
+        #expect(store.state(for: "h|0") == .none)
+    }
+
+    /// Pending at launch, cancelled, and asked for again before the session
+    /// answered: the answer is about the old task, not this one.
+    @Test func aDownloadAskedForAgainWhileTheSessionIsAskedIsKept() {
+        makeStore(FakeDownloader()).start(key: "h|0", audioURL: audio, mimeType: nil)
+        let session = FakeDownloader()
+        session.answersLater = true
+        let store = makeStore(session)
+
+        store.cancel(key: "h|0")
+        store.start(key: "h|0", audioURL: audio, mimeType: nil)
+        session.answerInFlight()
+
+        #expect(store.state(for: "h|0") == .downloading)
     }
 
     /// A file nothing knows about can never be played or removed, so it goes.
@@ -210,5 +227,78 @@ struct DownloadStoreTests {
         store.removeExpired(sparing: "h|1")
 
         #expect(store.state(for: "h|1") == .downloaded)
+    }
+
+    // MARK: - Telling the player, and the listener
+
+    /// A file deleted behind the store's back must not be handed to the
+    /// player: it would fail even with a network, where streaming would work.
+    @Test func aDownloadWhoseFileHasGoneIsNotPlayed() throws {
+        let downloader = FakeDownloader()
+        let store = makeStore(downloader)
+        store.start(key: "h|1", audioURL: audio, mimeType: nil)
+        try downloader.finish("h|1")
+        let file = try #require(store.localURL(for: "h|1"))
+
+        try FileManager.default.removeItem(at: file)
+
+        #expect(store.localURL(for: "h|1") == nil)
+    }
+
+    /// So an episode already in the player can move onto its file.
+    @Test func aLandedDownloadIsAnnounced() throws {
+        let downloader = FakeDownloader()
+        let store = makeStore(downloader)
+        var landed: [String] = []
+        store.onLanded = { landed.append($0) }
+        store.start(key: "h|1", audioURL: audio, mimeType: nil)
+
+        try downloader.finish("h|1")
+
+        #expect(landed == ["h|1"])
+    }
+
+    /// Otherwise the dotted icon just vanishes, and nothing says before the
+    /// flight that the episode is not on the phone.
+    @Test func aFailedDownloadIsReportedByName() {
+        let downloader = FakeDownloader()
+        let store = makeStore(downloader)
+        store.start(key: "h|1", audioURL: audio, mimeType: nil, title: "Episode One")
+
+        downloader.fail("h|1")
+
+        #expect(store.failure?.title == "Episode One")
+    }
+
+    @Test func aFailureCanBeDismissed() {
+        let downloader = FakeDownloader()
+        let store = makeStore(downloader)
+        store.start(key: "h|1", audioURL: audio, mimeType: nil, title: "Episode One")
+        downloader.fail("h|1")
+
+        store.dismissFailure()
+
+        #expect(store.failure == nil)
+    }
+
+    /// Cancelling is asked for, so it is no failure to tell anyone about.
+    @Test func aCancelledDownloadIsNotAFailure() {
+        let downloader = FakeDownloader()
+        let store = makeStore(downloader)
+        store.start(key: "h|1", audioURL: audio, mimeType: nil, title: "Episode One")
+
+        store.cancel(key: "h|1")
+        downloader.fail("h|1")
+
+        #expect(store.failure == nil)
+    }
+
+    @Test func plainHTTPIsAskedForOverHTTPS() {
+        let downloader = FakeDownloader()
+        let store = makeStore(downloader)
+
+        store.start(key: "h|1", audioURL: URL(string: "http://h.example.com/1.mp3")!, mimeType: nil)
+
+        #expect(downloader.sources["h|1"]?.scheme == "https")
     }
 }

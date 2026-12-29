@@ -81,6 +81,16 @@
         }
       }
     },
+    "An episode is not on this phone. Try again when the connection is better." : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jakso ei ole tällä puhelimella. Yritä uudelleen, kun yhteys on parempi."
+          }
+        }
+      }
+    },
     "Apple may not have a podcast store in %@." : {
       "localizations" : {
         "fi" : {
@@ -218,6 +228,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopioi syötteen osoite"
+          }
+        }
+      }
+    },
+    "Couldn't Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lataaminen ei onnistunut"
           }
         }
       }
@@ -1309,6 +1329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Podcastisi eivät ole julkaisseet mitään päivämäärällä varustettua."
+          }
+        }
+      }
+    },
+    "“%@” is not on this phone. Try again when the connection is better." : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "”%@” ei ole tällä puhelimella. Yritä uudelleen, kun yhteys on parempi."
           }
         }
       }

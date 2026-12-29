@@ -19,6 +19,13 @@ import SwiftData
 @MainActor
 struct PlaybackHostTests {
 
+    /// Downloads nobody has asked for, in a directory of the test's own.
+    private func scratchDownloads(_ downloader: FakeDownloader = FakeDownloader()) -> DownloadStore {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "PlaybackHostTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        return DownloadStore(directory: directory, downloader: downloader)
+    }
+
     /// An episode as a view would hand one over: fetched through the context
     /// SwiftUI puts in the environment.
     private func episodeFromAView(in container: ModelContainer) throws -> Episode {
@@ -46,7 +53,7 @@ struct PlaybackHostTests {
         let container = VoleCastModelContainer.makeInMemory()
         let episode = try episodeFromAView(in: container)
         let fake = FakeAudioPlayback()
-        let player = PlaybackHost.makePlayer(for: container, playback: fake)
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: scratchDownloads())
 
         player.toggle(episode)
         fake.emit(.phase(.playing))
@@ -58,7 +65,7 @@ struct PlaybackHostTests {
         let container = VoleCastModelContainer.makeInMemory()
         let episode = try episodeFromAView(in: container)
         let fake = FakeAudioPlayback()
-        let player = PlaybackHost.makePlayer(for: container, playback: fake)
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: scratchDownloads())
 
         player.toggle(episode)
         fake.emit(.phase(.playing))
@@ -97,7 +104,7 @@ struct PlaybackHostTests {
         }()
 
         let fake = FakeAudioPlayback()
-        let player = PlaybackHost.makePlayer(for: container, playback: fake)
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: scratchDownloads())
 
         // Fetched, handed over, and released — exactly what the car does.
         try {
@@ -141,7 +148,7 @@ struct PlaybackHostTests {
         }()
 
         let fake = FakeAudioPlayback()
-        let player = PlaybackHost.makePlayer(for: container, playback: fake)
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: scratchDownloads())
         try {
             let fetched = try context.fetch(FetchDescriptor<Episode>())
             player.play(try #require(fetched.first { $0.guid == "h3" }))
@@ -154,12 +161,48 @@ struct PlaybackHostTests {
         let container = VoleCastModelContainer.makeInMemory()
         let episode = try episodeFromAView(in: container)
         let fake = FakeAudioPlayback()
-        let player = PlaybackHost.makePlayer(for: container, playback: fake)
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: scratchDownloads())
 
         player.toggle(episode)
         fake.emit(.phase(.playing))
         fake.emit(.reachedEnd)
 
         #expect(episode.isPlayed)
+    }
+
+    /// The player the app runs with plays a downloaded episode from its file.
+    /// Pinned here because nothing else would notice the host losing the
+    /// connection: every row would still say Downloaded, and stream.
+    @Test func theAppsPlayerPlaysDownloadsFromTheirFiles() throws {
+        let container = VoleCastModelContainer.makeInMemory()
+        let episode = try episodeFromAView(in: container)
+        let downloader = FakeDownloader()
+        let downloads = scratchDownloads(downloader)
+        let fake = FakeAudioPlayback()
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: downloads)
+        downloads.start(key: episode.playableID, audioURL: URL(string: episode.audioURL)!, mimeType: nil)
+        try downloader.finish(episode.playableID)
+
+        player.toggle(episode)
+
+        #expect(fake.loaded?.audioURL == downloads.localURL(for: episode.playableID))
+        #expect(fake.loaded?.audioURL.isFileURL == true)
+    }
+
+    /// And moves onto the file when it lands under an episode already playing.
+    @Test func theAppsPlayerHearsADownloadLand() throws {
+        let container = VoleCastModelContainer.makeInMemory()
+        let episode = try episodeFromAView(in: container)
+        let downloader = FakeDownloader()
+        let downloads = scratchDownloads(downloader)
+        let fake = FakeAudioPlayback()
+        let player = PlaybackHost.makePlayer(for: container, playback: fake, downloads: downloads)
+        player.toggle(episode)
+        fake.emit(.phase(.playing))
+        downloads.start(key: episode.playableID, audioURL: URL(string: episode.audioURL)!, mimeType: nil)
+
+        try downloader.finish(episode.playableID)
+
+        #expect(fake.loaded?.audioURL.isFileURL == true)
     }
 }

@@ -6,12 +6,18 @@ of its own. Nothing is sent anywhere to be counted.
 ## What stays on your device
 
 Your subscriptions, which episodes you have played, where you stopped in each
-one, and your listening history. Episodes are streamed and nothing is written
-to the device beyond the session, so there is no library of audio files either.
+one, and your listening history.
+
+Episodes stream unless you download one, by swiping it, to listen without a
+connection. A downloaded episode is an audio file in the app's own storage on
+that one device. It is never mirrored to iCloud, it is left out of iCloud
+backups, and it deletes itself 30 days after it was downloaded. You can remove
+it sooner by swiping it again.
 
 ## What is mirrored to iCloud
 
-That same data is mirrored to **your own private iCloud database**, so your
+That same data — not downloaded audio — is mirrored to **your own private
+iCloud database**, so your
 shows and your place in them follow you between your devices. It is stored
 under your Apple Account, in the private part of the app's CloudKit container:
 

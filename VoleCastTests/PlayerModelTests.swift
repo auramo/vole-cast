@@ -869,4 +869,68 @@ struct PlayerModelTests {
         #expect(episode.isPlayed)
         #expect(episode.playbackPosition == 0)
     }
+
+    /// Streaming at the gate when the download lands: it moves onto the file
+    /// where it is, so the flight does not cut it off when the buffer runs out.
+    @Test func aDownloadLandingMidStreamMovesOntoTheFile() throws {
+        let context = ModelContext(TestContainer.shared)
+        let show = makeShow(context, identity: "dq.example.com", episodes: ["dq1"])
+        let episode = try #require(show.episodes?.first)
+        let file = URL(filePath: "/downloads/dq1.mp3")
+        var downloaded: URL?
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { _ in downloaded }
+        player.toggle(episode)
+        fake.emit(.phase(.playing))
+        fake.emit(.time(300))
+        fake.forget()
+
+        downloaded = file
+        player.downloadLanded(key: episode.playableID)
+
+        #expect(fake.loaded?.audioURL == file)
+        #expect(fake.loaded?.startAt == 300)
+    }
+
+    /// Paused, it must not start playing by itself; the file is taken up the
+    /// next time it is played.
+    @Test func aDownloadLandingWhilePausedIsUsedOnTheNextPlay() throws {
+        let context = ModelContext(TestContainer.shared)
+        let show = makeShow(context, identity: "dr.example.com", episodes: ["dr1"])
+        let episode = try #require(show.episodes?.first)
+        let file = URL(filePath: "/downloads/dr1.mp3")
+        var downloaded: URL?
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { _ in downloaded }
+        player.toggle(episode)
+        fake.emit(.phase(.playing))
+        fake.emit(.time(300))
+        player.pause()
+        fake.emit(.phase(.paused))
+        fake.forget()
+
+        downloaded = file
+        player.downloadLanded(key: episode.playableID)
+        #expect(fake.commands.isEmpty)
+
+        player.toggle(episode)
+
+        #expect(fake.loaded?.audioURL == file)
+        #expect(fake.loaded?.startAt == 300)
+    }
+
+    @Test func anotherEpisodesDownloadLeavesThePlayerAlone() throws {
+        let context = ModelContext(TestContainer.shared)
+        let show = makeShow(context, identity: "ds.example.com", episodes: ["ds1"])
+        let episode = try #require(show.episodes?.first)
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { _ in URL(filePath: "/downloads/x.mp3") }
+        player.toggle(episode)
+        fake.emit(.phase(.playing))
+        fake.forget()
+
+        player.downloadLanded(key: "elsewhere|x")
+
+        #expect(fake.commands.isEmpty)
+    }
 }

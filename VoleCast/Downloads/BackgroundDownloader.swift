@@ -9,6 +9,14 @@ import os
 /// only in memory: each task carries its key and file name in its
 /// `taskDescription`, and the directory is found afresh — the app container's
 /// path can change between launches.
+///
+/// iOS is not asked to relaunch the app when downloads finish. Releasing that
+/// relaunch's completion handler in a process that was started in the
+/// background and is playing audio — a play from AirPods after the app was
+/// killed — has been reported to get it terminated mid-episode (Apple forums
+/// 838240). Without it, whatever finished while the app was gone is
+/// delivered the next time this session is made, at launch, and
+/// `DownloadStore` takes it from there.
 @MainActor
 final class BackgroundDownloader: NSObject, Downloader {
     static let identifier = "\(Bundle.main.bundleIdentifier ?? "VoleCast").downloads"
@@ -22,10 +30,6 @@ final class BackgroundDownloader: NSObject, Downloader {
 
     nonisolated private let directory: URL
     private var session: URLSession!
-    /// Waiting for the session to deliver what it gathered while the app was
-    /// gone, so iOS is not told the app is done before it is.
-    private var eventsWaiter: CheckedContinuation<Void, Never>?
-    private var eventsDelivered = false
 
     init(directory: URL) {
         self.directory = directory
@@ -37,7 +41,7 @@ final class BackgroundDownloader: NSObject, Downloader {
         configuration.allowsCellularAccess = true
         configuration.allowsExpensiveNetworkAccess = true
         configuration.allowsConstrainedNetworkAccess = true
-        configuration.sessionSendsLaunchEvents = true
+        configuration.sessionSendsLaunchEvents = false
         configuration.httpAdditionalHeaders = ["User-Agent": AppURLSession.userAgent]
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
@@ -58,34 +62,17 @@ final class BackgroundDownloader: NSObject, Downloader {
 
     func inFlight(_ completion: @escaping ([String]) -> Void) {
         Task {
-            let keys = await session.allTasks
-                .filter { $0.state == .running || $0.state == .suspended }
-                .compactMap { Ticket($0.taskDescription)?.key }
+            // Every task, whatever its state. One that finished while the app
+            // was gone reads as completed until its news is delivered, which
+            // may well be after this answer; counted as lost, its download
+            // would be forgotten and its file swept away as a stray.
+            let keys = await session.allTasks.compactMap { Ticket($0.taskDescription)?.key }
             completion(keys)
         }
     }
 
-    /// For the app's `.backgroundTask(.urlSession)`: iOS relaunched it to hear
-    /// how downloads went, and this returns once the session has said.
-    func deliverPendingEvents() async {
-        guard !eventsDelivered else {
-            eventsDelivered = false
-            return
-        }
-        await withCheckedContinuation { eventsWaiter = $0 }
-    }
-
     private func report(_ event: DownloadEvent) {
         onEvent?(event)
-    }
-
-    private func eventsFinished() {
-        if let eventsWaiter {
-            self.eventsWaiter = nil
-            eventsWaiter.resume()
-        } else {
-            eventsDelivered = true
-        }
     }
 }
 
@@ -98,16 +85,30 @@ extension BackgroundDownloader: URLSessionDownloadDelegate {
         didFinishDownloadingTo location: URL
     ) {
         guard let ticket = Ticket(downloadTask.taskDescription) else { return }
+        // Delivered twice for one task, which has been seen: the first time
+        // already moved the file, and there is nothing here to keep.
+        guard FileManager.default.fileExists(atPath: location.path(percentEncoded: false)) else { return }
         if let response = downloadTask.response as? HTTPURLResponse,
            !(200..<300).contains(response.statusCode) {
             Self.log.error("Download answered \(response.statusCode)")
             Task { @MainActor in self.report(.failed(ticket.key)) }
             return
         }
+        let byteCount = (try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        guard DownloadRules.isAudio(mimeType: downloadTask.response?.mimeType, byteCount: byteCount) else {
+            Self.log.error("Download was not audio: \(downloadTask.response?.mimeType ?? "no type"), \(byteCount) bytes")
+            Task { @MainActor in self.report(.failed(ticket.key)) }
+            return
+        }
         let destination = directory.appending(path: ticket.file)
         do {
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: location, to: destination)
+            // Replaced rather than deleted and moved, so a move that fails
+            // leaves whatever was there before.
+            if FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) {
+                _ = try FileManager.default.replaceItemAt(destination, withItemAt: location)
+            } else {
+                try FileManager.default.moveItem(at: location, to: destination)
+            }
             Task { @MainActor in self.report(.finished(ticket.key)) }
         } catch {
             Self.log.error("Could not keep a download: \(error.localizedDescription)")
@@ -121,10 +122,6 @@ extension BackgroundDownloader: URLSessionDownloadDelegate {
         if (error as? URLError)?.code == .cancelled { return }
         Self.log.error("Download failed: \(error.localizedDescription)")
         Task { @MainActor in self.report(.failed(ticket.key)) }
-    }
-
-    nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        Task { @MainActor in self.eventsFinished() }
     }
 }
 

@@ -32,6 +32,26 @@ enum DownloadRules {
             .sorted()
     }
 
+    /// What to fetch. iOS refuses plain http outright, and most hosts listed
+    /// as http serve https too, so that is the only chance it has.
+    static func fetchURL(for audioURL: URL) -> URL {
+        guard audioURL.scheme?.lowercased() == "http",
+              var components = URLComponents(url: audioURL, resolvingAgainstBaseURL: false)
+        else { return audioURL }
+        components.scheme = "https"
+        return components.url ?? audioURL
+    }
+
+    /// Whether what arrived can be an episode. A dead enclosure is often
+    /// answered with the show's homepage and a 200, and kept, that would be a
+    /// "downloaded" episode that never plays. Anything not plainly text is
+    /// given the benefit of the doubt: hosts label audio every which way.
+    static func isAudio(mimeType: String?, byteCount: Int64) -> Bool {
+        guard byteCount > 0 else { return false }
+        guard let mimeType, let type = UTType(mimeType: mimeType) else { return true }
+        return !type.conforms(to: .text)
+    }
+
     private static func fileExtension(audioURL: URL, mimeType: String?) -> String {
         let fromPath = audioURL.pathExtension.lowercased()
         if !fromPath.isEmpty, fromPath.count <= 5, fromPath.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {

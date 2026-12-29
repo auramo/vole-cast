@@ -27,7 +27,7 @@ private struct EpisodeDownloadSwipe: ViewModifier {
         case .none:
             Button {
                 guard let url = URL(string: episode.audioURL), url.host() != nil else { return }
-                downloads.start(key: key, audioURL: url, mimeType: episode.audioMIMEType)
+                downloads.start(key: key, audioURL: url, mimeType: episode.audioMIMEType, title: episode.title)
             } label: {
                 Label("Download", systemImage: "arrow.down.circle")
             }

@@ -78,8 +78,10 @@ final class AVPlayerAudioEngine: AudioPlayback {
     // MARK: - AudioPlayback
 
     func load(_ episode: PlayableEpisode) {
-        // Tapping the same episode twice must not restart it.
-        guard loaded?.id != episode.id else {
+        // Tapping the same episode twice must not restart it. The same episode
+        // from somewhere else is the player moving it onto its download, and
+        // is loaded afresh, from the position it is handed.
+        guard loaded?.id != episode.id || loaded?.audioURL != episode.audioURL else {
             play()
             return
         }

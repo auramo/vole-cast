@@ -22,7 +22,6 @@ final class PlaybackHost {
     /// Episodes kept on this phone. Owned here beside the player, which plays
     /// their files, and the car, which goes through the same player.
     let downloads: DownloadStore
-    let downloader: BackgroundDownloader
     private let arrivals: SyncArrivalWatcher
 
     /// The player the app runs with, built apart from `shared` so a test can
@@ -34,9 +33,15 @@ final class PlaybackHost {
     static func makePlayer(
         for container: ModelContainer,
         playback: any AudioPlayback = AVPlayerAudioEngine(),
-        localFile: @escaping (String) -> URL? = { _ in nil }
+        downloads: DownloadStore
     ) -> PlayerModel {
-        PlayerModel(playback: playback, context: container.mainContext, localFile: localFile)
+        // Required, not defaulted: without it every row still says Downloaded
+        // and everything streams, which nothing would notice until a flight.
+        let player = PlayerModel(playback: playback, context: container.mainContext) {
+            downloads.localURL(for: $0)
+        }
+        downloads.onLanded = { [weak player] key in player?.downloadLanded(key: key) }
+        return player
     }
 
     /// In Application Support rather than Caches: iOS empties Caches when
@@ -51,9 +56,8 @@ final class PlaybackHost {
         self.container = container
         let downloader = BackgroundDownloader(directory: Self.downloadsDirectory)
         let downloads = DownloadStore(directory: Self.downloadsDirectory, downloader: downloader)
-        self.downloader = downloader
         self.downloads = downloads
-        self.player = Self.makePlayer(for: container) { downloads.localURL(for: $0) }
+        self.player = Self.makePlayer(for: container, downloads: downloads)
         // Before anything reads the store. Sync can leave two copies of one
         // show behind, and every screen below here would show both.
         DuplicateSubscriptions.merge(in: container.mainContext)

@@ -10,9 +10,11 @@ final class FakeDownloader: Downloader {
 
     /// Where each requested download is to land, by key.
     private(set) var started: [String: URL] = [:]
+    /// What each download was fetched from, by key.
+    private(set) var sources: [String: URL] = [:]
     private(set) var startCount = 0
     private(set) var cancelled: [String] = []
-    /// What `inFlight` reports, as a relaunched session would.
+    /// What `inFlight` reports: the keys a relaunched session still knows.
     var running: [String] = []
     /// Holds `inFlight`'s answer back until `answerInFlight`, as the real
     /// session does: it replies asynchronously.
@@ -21,6 +23,7 @@ final class FakeDownloader: Downloader {
 
     func start(key: String, from url: URL, to file: URL) {
         started[key] = file
+        sources[key] = url
         startCount += 1
     }
 

@@ -12,11 +12,5 @@ struct VoleCastApp: App {
                 .environment(host.downloads)
         }
         .modelContainer(host.container)
-        // iOS relaunches the app, in the background, to say how downloads
-        // went. The session itself was already rebuilt by the host, under the
-        // same identifier; this only keeps the app awake until it has spoken.
-        .backgroundTask(.urlSession(BackgroundDownloader.identifier)) {
-            await host.downloader.deliverPendingEvents()
-        }
     }
 }
