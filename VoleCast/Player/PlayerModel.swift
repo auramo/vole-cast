@@ -43,6 +43,13 @@ final class PlayerModel {
     /// but the engine has never been given it. Playing has to hand it over
     /// rather than just asking for a rate change.
     private var needsLoad = false
+    /// Whether the engine was handed a downloaded file rather than the
+    /// enclosure.
+    private var playingFromFile = false
+    /// The download landed under an episode loaded as a stream, while it was
+    /// not playing. Starting the stream again would leave the file unused,
+    /// and a flight with it, so the next play moves onto the file instead.
+    private var fileWaiting = false
 
     var isPlaying: Bool { phase == .playing }
     var isBuffering: Bool { phase.isBusy }
@@ -53,9 +60,19 @@ final class PlayerModel {
         return min(max(position / duration, 0), 1)
     }
 
-    init(playback: any AudioPlayback, context: ModelContext) {
+    /// A downloaded episode's file, by `Episode.playableID`. Asked each time
+    /// the engine is handed an episode rather than when it is snapshotted, so
+    /// an episode restored at launch and downloaded since still finds it.
+    private let localFile: (String) -> URL?
+
+    init(
+        playback: any AudioPlayback,
+        context: ModelContext,
+        localFile: @escaping (String) -> URL? = { _ in nil }
+    ) {
         self.playback = playback
         self.context = context
+        self.localFile = localFile
         self.playback.onEvent = { [weak self] event in
             self?.handle(event)
         }
@@ -92,6 +109,7 @@ final class PlayerModel {
         lastWritten = playable.startAt
         phase = .paused
         needsLoad = true
+        fileWaiting = false
     }
 
     // MARK: - Intent
@@ -133,7 +151,8 @@ final class PlayerModel {
         stampedStart = false
         reachedEnd = false
         needsLoad = false
-        playback.load(playable)
+        fileWaiting = false
+        hand(playable)
     }
 
     /// Acts on whatever is loaded. The bar has only the snapshot, not an
@@ -144,10 +163,35 @@ final class PlayerModel {
             // Restored but never loaded. Start it where the bar says it is,
             // which a scrub may have moved since launch.
             needsLoad = false
-            playback.load(current.starting(at: position))
+            hand(current.starting(at: position))
+            return
+        }
+        guard !fileWaiting else {
+            moveOntoFile()
             return
         }
         playback.play()
+    }
+
+    /// The download of an episode landed. If it is the one loaded as a
+    /// stream, it moves onto the file: straight away while playing, so the
+    /// buffer running out over the sea does not stop it, or on the next play
+    /// if paused, which must not start playing by itself.
+    func downloadLanded(key: String) {
+        guard let current, current.id == key, !playingFromFile else { return }
+        // Not yet handed over, so the file is picked up when it is.
+        guard !needsLoad else { return }
+        if isPlaying || isBuffering {
+            moveOntoFile()
+        } else {
+            fileWaiting = true
+        }
+    }
+
+    private func moveOntoFile() {
+        guard let current else { return }
+        fileWaiting = false
+        hand(current.starting(at: position))
     }
 
     func pause() {
@@ -194,6 +238,8 @@ final class PlayerModel {
         current = nil
         currentID = nil
         heldEpisode = nil
+        fileWaiting = false
+        playingFromFile = false
         position = 0
         duration = nil
         phase = .idle
@@ -211,6 +257,9 @@ final class PlayerModel {
             if phase == .playing {
                 stampStart()
                 noteReplay()
+                // Started from the lock screen or a steering wheel, which
+                // reach the engine directly, on the stream it still had.
+                if fileWaiting { moveOntoFile() }
             }
         case let .time(seconds):
             position = seconds
@@ -349,10 +398,23 @@ final class PlayerModel {
 
     // MARK: - Translation
 
+    /// The snapshot keeps the enclosure, so `current` always says where the
+    /// episode really lives; only what the engine is handed points at a file.
+    private func fromDisk(_ playable: PlayableEpisode) -> PlayableEpisode {
+        guard let file = localFile(playable.id) else { return playable }
+        return playable.playing(from: file)
+    }
+
+    private func hand(_ playable: PlayableEpisode) {
+        let loading = fromDisk(playable)
+        playingFromFile = loading.audioURL.isFileURL
+        playback.load(loading)
+    }
+
     private func snapshot(of episode: Episode) -> PlayableEpisode? {
         guard let url = URL(string: episode.audioURL), url.host() != nil else { return nil }
         return PlayableEpisode(
-            id: "\(episode.podcast?.feedIdentity ?? "")|\(episode.guid)",
+            id: episode.playableID,
             audioURL: url,
             mimeType: episode.audioMIMEType,
             title: episode.title,

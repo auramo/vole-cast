@@ -19,6 +19,7 @@ struct PodcastDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(PlayerModel.self) private var player
+    @Environment(DownloadStore.self) private var downloads: DownloadStore?
 
     @State private var refreshError: NetworkError?
     @State private var confirmingUnsubscribe = false
@@ -100,6 +101,9 @@ struct PodcastDetailView: View {
         ) {
             Button("Unsubscribe", role: .destructive) {
                 player.stopIfPlaying(from: podcast)
+                // Before the cascade: once the episodes are gone, nothing could
+                // reach their files to remove them.
+                downloads?.remove(keys: (podcast.episodes ?? []).map(\.playableID))
                 Subscriptions.unsubscribe(podcast, in: context)
                 dismiss()
             }
@@ -216,6 +220,7 @@ private struct EpisodeSection: View {
 
                     EpisodePlayButton(episode: episode)
                 }
+                .downloadSwipe(for: episode)
                 .listRowBackground(background(for: episode))
             }
         }

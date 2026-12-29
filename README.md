@@ -4,7 +4,8 @@ An open-source podcast app for iOS.
 
 The main idea is to give you the latest episodes of your subscribed
 podcasts via streaming, no downloaded garbage left behind to fill your
-phone.
+phone. For a flight, you can swipe an episode to download it; the file
+deletes itself after a month, so nothing piles up.
 
 There is no "continuing the next episode"-feature, which in some
 podcast applications just means the end jingles or ads of previously
@@ -101,12 +102,17 @@ in niches you already like, not obscure ones outside them.
 
 ## How playback works
 
-Episodes stream. Nothing is stored on the device beyond the session, and that
-is a property of the design rather than a policy anyone has to enforce:
-`AVURLAsset` uses CoreMedia's own HTTP stack, which neither consults nor
-populates the `URLCache` in `AppURLSession`, and the one API that writes audio
-durably — `AVAssetDownloadURLSession` — is not used. There is no downloads
-directory, nothing to enumerate and nothing to delete when you unsubscribe.
+Episodes stream. Streaming stores nothing on the device beyond the session,
+and that is a property of the design rather than a policy anyone has to
+enforce: `AVURLAsset` uses CoreMedia's own HTTP stack, which neither consults
+nor populates the `URLCache` in `AppURLSession`.
+
+The one exception is an episode you download yourself, by swiping it. That is
+fetched by a background `URLSession` into `Application Support/Downloads`,
+which is excluded from backups, and played from there. What is downloaded is
+recorded in a manifest beside the files, not in the synced SwiftData model, so
+none of it reaches iCloud. Each file deletes itself 30 days after it landed,
+or sooner when it is removed by hand.
 
 What that does *not* mean is a bounded memory footprint. While an episode
 plays, AVFoundation buffers into its own scratch storage, and for a plain

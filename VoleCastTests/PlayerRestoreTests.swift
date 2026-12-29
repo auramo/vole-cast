@@ -105,6 +105,26 @@ struct PlayerRestoreTests {
         #expect(fake.loaded?.audioURL.absoluteString == "https://a.example.com/r3.mp3")
     }
 
+    /// Restored at launch, then downloaded before it was ever played: the
+    /// file is asked for when the engine is handed the episode, not before.
+    @Test func resumingARestoredEpisodeFindsADownloadMadeSince() {
+        let context = ModelContext(VoleCastModelContainer.makeInMemory())
+        let episode = makeEpisode(context, guid: "r4", playedAt: .now, position: 900)
+        let file = URL(filePath: "/downloads/r4.mp3")
+        var downloaded: URL?
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context) { key in
+            key == episode.playableID ? downloaded : nil
+        }
+        player.restoreLastPlayed()
+
+        downloaded = file
+        player.resume()
+
+        #expect(fake.loaded?.audioURL == file)
+        #expect(fake.loaded?.startAt == 900)
+    }
+
     @Test func picksTheMostRecentlyPlayed() {
         let context = ModelContext(VoleCastModelContainer.makeInMemory())
         _ = makeEpisode(context, guid: "older", playedAt: Date(timeIntervalSince1970: 1000))

@@ -38,6 +38,20 @@ struct PlayableEpisode: Equatable, Sendable, Identifiable {
             startAt: start
         )
     }
+
+    /// The same episode, played from a downloaded file instead.
+    func playing(from file: URL) -> PlayableEpisode {
+        PlayableEpisode(
+            id: id,
+            audioURL: file,
+            mimeType: mimeType,
+            title: title,
+            showTitle: showTitle,
+            artworkURL: artworkURL,
+            feedDuration: feedDuration,
+            startAt: startAt
+        )
+    }
 }
 
 enum PlaybackPhase: Equatable, Sendable {

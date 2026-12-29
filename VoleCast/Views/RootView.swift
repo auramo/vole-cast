@@ -15,8 +15,13 @@ struct RootView: View {
     /// Handed in rather than built here. It outlives this screen — the car is
     /// a second scene driving the same player — so the process owns it.
     let player: PlayerModel
+    /// Housekeeping for whenever the window comes to the front, such as
+    /// clearing out downloads that are a month old.
+    var onBecomeActive: () -> Void = {}
 
     @Environment(\.scenePhase) private var scenePhase
+    /// Optional so a preview without a store still draws.
+    @Environment(DownloadStore.self) private var downloads: DownloadStore?
 
     @State private var selection: TabSelection = .latest
     @State private var latestPath = NavigationPath()
@@ -60,7 +65,24 @@ struct RootView: View {
         // playing: it can be killed without another pass of the main runloop,
         // taking the last few seconds of position with it.
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { player.flush() }
+            if phase == .active { onBecomeActive() } else { player.flush() }
+        }
+        // From here rather than the row, which may be scrolled away or on
+        // another tab by the time the session gives up.
+        .alert(
+            "Couldn't Download",
+            isPresented: Binding(
+                get: { downloads?.failure != nil },
+                set: { if !$0 { downloads?.dismissFailure() } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if let title = downloads?.failure?.title {
+                Text("“\(title)” is not on this phone. Try again when the connection is better.")
+            } else {
+                Text("An episode is not on this phone. Try again when the connection is better.")
+            }
         }
         // Presented once, from here, so it covers the tab bar and survives a
         // tab change underneath it.

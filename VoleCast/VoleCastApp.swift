@@ -8,7 +8,8 @@ struct VoleCastApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(player: host.player)
+            RootView(player: host.player, onBecomeActive: host.removeExpiredDownloads)
+                .environment(host.downloads)
         }
         .modelContainer(host.container)
     }

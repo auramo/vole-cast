@@ -81,6 +81,16 @@
         }
       }
     },
+    "An episode is not on this phone. Try again when the connection is better." : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jakso ei ole tällä puhelimella. Yritä uudelleen, kun yhteys on parempi."
+          }
+        }
+      }
+    },
     "Apple may not have a podcast store in %@." : {
       "localizations" : {
         "fi" : {
@@ -127,6 +137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jaksoa ei voi toistaa"
+          }
+        }
+      }
+    },
+    "Cancel Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peru lataus"
           }
         }
       }
@@ -212,6 +232,16 @@
         }
       }
     },
+    "Couldn't Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lataaminen ei onnistunut"
+          }
+        }
+      }
+    },
     "Couldn't Subscribe" : {
       "localizations" : {
         "fi" : {
@@ -238,6 +268,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selaa"
+          }
+        }
+      }
+    },
+    "Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lataa"
+          }
+        }
+      }
+    },
+    "Downloaded" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ladattu"
+          }
+        }
+      }
+    },
+    "Downloading" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ladataan"
           }
         }
       }
@@ -812,6 +872,16 @@
         }
       }
     },
+    "Remove Download" : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poista lataus"
+          }
+        }
+      }
+    },
     "Replay" : {
       "localizations" : {
         "fi" : {
@@ -1259,6 +1329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Podcastisi eivät ole julkaisseet mitään päivämäärällä varustettua."
+          }
+        }
+      }
+    },
+    "“%@” is not on this phone. Try again when the connection is better." : {
+      "localizations" : {
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "”%@” ei ole tällä puhelimella. Yritä uudelleen, kun yhteys on parempi."
           }
         }
       }

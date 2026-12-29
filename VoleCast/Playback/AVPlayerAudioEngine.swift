@@ -1,17 +1,17 @@
 import AVFoundation
 import OSLog
 
-/// Plays episodes by streaming them, with one long-lived `AVPlayer` reused for
-/// every episode.
+/// Plays episodes, streamed or from a downloaded file, with one long-lived
+/// `AVPlayer` reused for every episode.
 ///
 /// Reuse is deliberate: building a fresh `AVPlayer` per episode tears the
 /// output route down and back up, which is audible and churns the audio
 /// session. `replaceCurrentItem(with:)` does not.
 ///
-/// Nothing is written to disk. `AVURLAsset` uses CoreMedia's own HTTP stack,
-/// which neither consults nor populates `AppURLSession`'s `URLCache`, and the
-/// only API that stores audio durably — `AVAssetDownloadURLSession` — is not
-/// used here.
+/// Nothing is written to disk here. `AVURLAsset` uses CoreMedia's own HTTP
+/// stack, which neither consults nor populates `AppURLSession`'s `URLCache`.
+/// Downloads are fetched separately, by `BackgroundDownloader`, and this is
+/// simply handed a `file://` URL for them.
 @MainActor
 final class AVPlayerAudioEngine: AudioPlayback {
     private static let logger = Logger(
@@ -78,8 +78,10 @@ final class AVPlayerAudioEngine: AudioPlayback {
     // MARK: - AudioPlayback
 
     func load(_ episode: PlayableEpisode) {
-        // Tapping the same episode twice must not restart it.
-        guard loaded?.id != episode.id else {
+        // Tapping the same episode twice must not restart it. The same episode
+        // from somewhere else is the player moving it onto its download, and
+        // is loaded afresh, from the position it is handed.
+        guard loaded?.id != episode.id || loaded?.audioURL != episode.audioURL else {
             play()
             return
         }
