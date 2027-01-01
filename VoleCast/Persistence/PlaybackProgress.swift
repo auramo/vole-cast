@@ -36,9 +36,8 @@ enum PlaybackProgress {
         isPlayed: Bool
     ) -> TimeInterval {
         guard !isPlayed, stored.isFinite, stored >= nearStart else { return 0 }
-        guard let duration, duration > 0 else { return stored }
-        // Finished, or stranded past an end that a refresh moved.
-        guard stored <= duration - nearEnd else { return 0 }
+        // Finished, as near as the listener stopped.
+        guard !isNearEnd(position: stored, duration: duration) else { return 0 }
         return stored
     }
 
@@ -47,9 +46,15 @@ enum PlaybackProgress {
     /// Outros and credits mean plenty of episodes are done with before the
     /// audio runs out. An episode no longer than the window is excluded: it is
     /// near its end from the first second, so being there says nothing.
+    ///
+    /// So is a position past the end. The duration may be the feed's, and
+    /// feeds with ads stitched in state one shorter than the audio they serve,
+    /// so being past it says the claim is wrong, not that the episode is done.
+    /// Treating it as finished threw away the progress of anyone who listened
+    /// past the stated length. The audio's own end still finishes it.
     nonisolated static func isNearEnd(position: TimeInterval, duration: TimeInterval?) -> Bool {
         guard position.isFinite, let duration, duration > nearEnd else { return false }
-        return position > duration - nearEnd
+        return position > duration - nearEnd && position <= duration
     }
 
     /// How far through, 0...1, or nil when there is nothing worth drawing.
@@ -61,10 +66,10 @@ enum PlaybackProgress {
     /// A bar that disagreed with what tapping the row does would be worse than
     /// no bar.
     ///
-    /// It therefore inherits all three of that function's refusals — barely
-    /// started, finished, and stranded past an end a refresh moved — and adds
-    /// one of its own: without a duration there is no fraction to take, however
-    /// far in the position is.
+    /// It therefore inherits both of that function's refusals — barely
+    /// started, and finished — and adds one of its own: without a duration
+    /// there is no fraction to take, however far in the position is. Past the
+    /// stated end the ring is full, which is as near as anyone can tell.
     nonisolated static func fraction(
         stored: TimeInterval,
         duration: TimeInterval?,

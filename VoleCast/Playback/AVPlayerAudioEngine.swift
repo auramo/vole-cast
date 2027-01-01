@@ -33,6 +33,10 @@ final class AVPlayerAudioEngine: AudioPlayback {
 
     private(set) var position: TimeInterval = 0
     private(set) var duration: TimeInterval?
+    /// Whether `duration` is the audio's own or still the feed's claim. Only
+    /// the audio's bounds a seek: ad-inserted feeds understate their length,
+    /// and a resume point past the claim is still in the audio.
+    private var durationFromAudio = false
 
     private var player: AVPlayer?
     private let session = AudioSessionController()
@@ -89,6 +93,7 @@ final class AVPlayerAudioEngine: AudioPlayback {
         loaded = episode
         position = episode.startAt
         duration = episode.feedDuration
+        durationFromAudio = false
         onEvent?(.phase(.loading))
 
         var options: [String: Any] = [
@@ -144,7 +149,8 @@ final class AVPlayerAudioEngine: AudioPlayback {
 
     func seek(to time: TimeInterval) {
         guard let player, player.currentItem != nil else { return }
-        let clamped = max(0, min(time, duration ?? time))
+        let bound = durationFromAudio ? duration : nil
+        let clamped = max(0, min(time, bound ?? time))
 
         guard !seekInFlight else {
             pendingSeek = clamped
@@ -190,6 +196,7 @@ final class AVPlayerAudioEngine: AudioPlayback {
         loaded = nil
         position = 0
         duration = nil
+        durationFromAudio = false
         cancelStallWatchdog()
         nowPlaying.clear()
         session.deactivate()
@@ -346,6 +353,7 @@ final class AVPlayerAudioEngine: AudioPlayback {
         let seconds = resolved.seconds
         guard seconds.isFinite, seconds > 0 else { return }
         duration = seconds
+        durationFromAudio = true
         onEvent?(.duration(seconds))
         nowPlaying.updatePlayback(
             position: position,
