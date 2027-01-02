@@ -37,10 +37,17 @@ struct PlaybackProgressTests {
         #expect(PlaybackProgress.resumePosition(stored: 900, duration: 1800, isPlayed: true) == 0)
     }
 
-    /// A feed can shorten an episode between refreshes, stranding a position
-    /// past the new end.
-    @Test func aPositionBeyondTheEndStartsOver() {
-        #expect(PlaybackProgress.resumePosition(stored: 5000, duration: 1800, isPlayed: false) == 0)
+    /// A feed's duration is a claim, and ad-inserted feeds understate it:
+    /// the audio served has the ads stitched in, and runs longer. A position
+    /// past the stated end is somewhere in the real audio, and if it is past
+    /// that too, the episode simply finishes.
+    @Test func aPositionBeyondTheStatedEndResumesThere() {
+        #expect(PlaybackProgress.resumePosition(stored: 2016, duration: 1591, isPlayed: false) == 2016)
+    }
+
+    /// Beyond the stated end is not near it: the stated end is wrong.
+    @Test func aPositionBeyondTheStatedEndIsNotNearTheEnd() {
+        #expect(!PlaybackProgress.isNearEnd(position: 2016, duration: 1591))
     }
 
     /// Without a duration there is no "near the end" to test against, so the
@@ -158,8 +165,6 @@ struct PlaybackProgressTests {
         (900.0, 1800.0, true),
         // Within `nearEnd` of the end.
         (1790.0, 1800.0, false),
-        // Stranded past an end a refresh moved.
-        (2000.0, 1800.0, false),
     ])
     func somethingThatWouldStartOverShowsNothing(
         _ stored: Double, _ duration: Double, _ isPlayed: Bool
@@ -169,6 +174,12 @@ struct PlaybackProgressTests {
                 stored: stored, duration: duration, isPlayed: isPlayed
             ) == nil
         )
+    }
+
+    /// Past the stated end of an ad-inserted feed, nearly all of it has been
+    /// heard, as far as anyone can tell: the ring is full, not missing.
+    @Test func aPositionBeyondTheStatedEndShowsAFullRing() {
+        #expect(PlaybackProgress.fraction(stored: 2016, duration: 1591, isPlayed: false) == 1)
     }
 
     /// Its own refusal, not inherited: `resumePosition` is happy to resume at

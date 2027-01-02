@@ -105,6 +105,34 @@ struct PlayerRestoreTests {
         #expect(fake.loaded?.audioURL.absoluteString == "https://a.example.com/r3.mp3")
     }
 
+    /// Ad-inserted feeds state a duration shorter than the audio they serve,
+    /// so a position past it is real progress, and playing carries on there.
+    @Test func anEpisodePastItsStatedLengthResumesWhereItWasLeft() {
+        let context = ModelContext(VoleCastModelContainer.makeInMemory())
+        _ = makeEpisode(context, guid: "r12", playedAt: .now, position: 2016)
+        let fake = FakeAudioPlayback()
+        let player = PlayerModel(playback: fake, context: context)
+        player.restoreLastPlayed()
+
+        player.resume()
+
+        #expect(fake.loaded?.startAt == 2016)
+    }
+
+    /// Restored, never played, and the app backgrounded: that is not the
+    /// listener stopping near the end, whatever the feed's length says.
+    @Test func leavingTheAppDoesNotFinishAnEpisodePastItsStatedLength() {
+        let context = ModelContext(VoleCastModelContainer.makeInMemory())
+        let episode = makeEpisode(context, guid: "r13", playedAt: .now, position: 2016)
+        let player = PlayerModel(playback: FakeAudioPlayback(), context: context)
+        player.restoreLastPlayed()
+
+        player.flush()
+
+        #expect(!episode.isPlayed)
+        #expect(episode.playbackPosition == 2016)
+    }
+
     /// Restored at launch, then downloaded before it was ever played: the
     /// file is asked for when the engine is handed the episode, not before.
     @Test func resumingARestoredEpisodeFindsADownloadMadeSince() {
