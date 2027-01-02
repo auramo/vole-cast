@@ -77,19 +77,33 @@ struct EpisodePlayButton: View {
         // The player's own reading rather than the stored one: it is live, so
         // the ring is right the moment you pause, and the engine knows the
         // real duration even for a feed that never declared one.
-        return meaningful(player.fraction)
+        return Self.ring(for: player.fraction)
     }
 
     private var storedFraction: Double? {
-        guard let duration = episode.duration, duration > 0 else { return nil }
-        return meaningful(episode.playbackPosition / duration)
+        Self.storedRing(
+            position: episode.playbackPosition,
+            duration: episode.duration,
+            isPlayed: episode.isPlayed
+        )
     }
 
-    /// Nothing for barely-started or finished: a ring too short to see reads
-    /// as a rendering fault, and a full one as a progress bar that stuck.
-    private func meaningful(_ fraction: Double) -> Double? {
-        guard fraction > 0.01, fraction < 1 else { return nil }
-        return fraction
+    /// Short of full, because a full ring reads as a progress bar that stuck.
+    nonisolated static let nearlyFull = 0.95
+
+    /// Through the shared rule, so the ring shows exactly when tapping the row
+    /// would carry on from somewhere — the same rule the car's bars use.
+    nonisolated static func storedRing(position: Double, duration: Double?, isPlayed: Bool) -> Double? {
+        ring(for: PlaybackProgress.fraction(stored: position, duration: duration, isPlayed: isPlayed))
+    }
+
+    /// Nothing for barely-started: a ring too short to see reads as a
+    /// rendering fault. A whole one is a position past the length an
+    /// ad-inserted feed states, and is somewhere near the real end, so it is
+    /// drawn nearly full — hiding it said the episode was never started.
+    nonisolated static func ring(for fraction: Double?) -> Double? {
+        guard let fraction, fraction > 0.01 else { return nil }
+        return fraction < 1 ? fraction : nearlyFull
     }
 
     /// Spelled out through `String(localized:)` for the reason the header in
